@@ -1,6 +1,6 @@
 # BulkUp
 
-BulkUp is a dark-mode fitness and muscle-building tracker built with Blazor Web App (Interactive Server), ASP.NET Core Identity, EF Core, SQLite, and Tailwind CSS.
+BulkUp is a dark-mode fitness tracker built with Blazor Web App (Interactive Server), Supabase Auth, EF Core, PostgreSQL, and Tailwind CSS.
 
 ## Run locally
 
@@ -13,15 +13,34 @@ npm run build:css
 dotnet run
 ```
 
-The app applies EF Core migrations on startup. Users can create an account at `/signup` or sign in at `/login`; each account receives its own profile, starter routines, and sample training, meal, and weigh-in data. Passwords are managed by ASP.NET Core Identity and are never stored in plain text.
+Local development defaults to SQLite. Set `Supabase__Url` and `Supabase__AnonKey` as environment variables to enable account registration and sign-in locally. Supabase issues and validates credentials; BulkUp stores only a protected application session cookie and uses the Supabase user ID to scope fitness data.
 
 For iterative UI work, run `npm run watch:css` in a separate terminal while `dotnet watch` is running.
 
-## Database configuration
+## Deploy to Render with Supabase
 
-Set `ConnectionStrings__BulkUp` to override the default SQLite connection string. The provider is registered in one place in `Program.cs`. Production deployments must use HTTPS and a persistent database volume; the authentication cookie is marked secure outside Development. This version uses SQLite and ASP.NET Core Identity. It is not connected to Supabase yet; when Supabase credentials and the deployment target are available, configure the PostgreSQL provider and deploy the required provider-specific migrations.
+1. Create a Supabase project and enable email/password sign-up. Because email verification and recovery are not enabled in this version, turn **Confirm email** off in Supabase Auth settings.
+2. In Render, create a new Blueprint from this repository and branch. `render.yaml` configures the Docker web service and `/healthz` health check.
+3. Add the prompted environment variables in Render:
+   - `ConnectionStrings__BulkUp`: the Supabase Postgres **session pooler** connection string (use the ADO.NET/Npgsql format or Supabase URI; SSL is required).
+   - `Supabase__Url`: the project URL.
+   - `Supabase__AnonKey`: the publishable/anon key. Never use a service-role key.
+4. Deploy. The app creates its private `bulkup` schema and tables on startup. Data Protection keys are stored in Postgres so authentication cookies survive restarts and work across instances.
 
-Account passwords require at least 10 characters with uppercase, lowercase, a number, and a symbol. Sign-in attempts are locked after repeated failures. The first account adopts existing unassigned fitness records; all later accounts receive and can access only their own data.
+Do not expose the `bulkup` schema through Supabase's Data API. The web server connects directly to Postgres and enforces per-user ownership in its data services. Supabase's browser-facing project URL and anon key are used only by the server-side auth client.
+
+Production requires Postgres and Supabase settings; startup fails clearly if they are missing. SQLite is retained for local development. Existing SQLite records are not automatically copied to Supabase; the first Supabase account can adopt unassigned legacy records only in the database it connects to.
+
+## Accounts and security
+
+- Passwords must contain at least 10 characters with uppercase, lowercase, a number, and a symbol; Supabase handles password storage.
+- Sign-up and sign-in are rate limited. Authentication uses secure, HTTP-only cookies, Supabase refresh tokens, and shared Data Protection keys.
+- Email verification and password recovery are intentionally off for this deployment. Enable them only after configuring Supabase email delivery and the corresponding account flows.
+- User profile, workout, meal, and weight records are scoped to the authenticated Supabase user.
+
+## CI and container
+
+GitHub Actions runs the .NET Release build and Tailwind CSS build on pushes and pull requests. The included `Dockerfile` builds CSS and publishes the .NET app as a non-root-ready container.
 
 ## Features
 

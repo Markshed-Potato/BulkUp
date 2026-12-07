@@ -1,6 +1,11 @@
 bin/
 obj/
 node_modules/
+artifacts/
 *.db
 *.db-shm
 *.db-wal
+.env
+.env.*
+secrets.json
+DataProtectionKeys/

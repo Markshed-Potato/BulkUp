@@ -1,11 +1,13 @@
 using BulkUp.Models;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BulkUp.Data;
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<BulkUpUser>(options)
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<WorkoutRoutine> WorkoutRoutines => Set<WorkoutRoutine>();
     public DbSet<RoutineExercise> RoutineExercises => Set<RoutineExercise>();
@@ -16,14 +18,22 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(modelBuilder);
+        if (Database.IsNpgsql())
+        {
+            modelBuilder.HasDefaultSchema("bulkup");
+            var localDateConverter = new ValueConverter<DateTime, DateTime>(
+                value => DateTime.SpecifyKind(value, DateTimeKind.Unspecified),
+                value => DateTime.SpecifyKind(value, DateTimeKind.Local));
+            modelBuilder.Entity<WorkoutSession>().Property(s => s.Date)
+                .HasConversion(localDateConverter).HasColumnType("timestamp without time zone");
+            modelBuilder.Entity<MealLog>().Property(m => m.Date)
+                .HasConversion(localDateConverter).HasColumnType("timestamp without time zone");
+            modelBuilder.Entity<BodyWeightLog>().Property(w => w.Date)
+                .HasConversion(localDateConverter).HasColumnType("timestamp without time zone");
+        }
 
         modelBuilder.Entity<UserProfile>().HasIndex(p => p.OwnerId).IsUnique();
-        modelBuilder.Entity<UserProfile>().HasOne<BulkUpUser>().WithMany().HasForeignKey(p => p.OwnerId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<WorkoutRoutine>().HasOne<BulkUpUser>().WithMany().HasForeignKey(r => r.OwnerId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<WorkoutSession>().HasOne<BulkUpUser>().WithMany().HasForeignKey(s => s.OwnerId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<MealLog>().HasOne<BulkUpUser>().WithMany().HasForeignKey(m => m.OwnerId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<BodyWeightLog>().HasOne<BulkUpUser>().WithMany().HasForeignKey(w => w.OwnerId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<DataProtectionKey>().ToTable("DataProtectionKeys");
         modelBuilder.Entity<WorkoutRoutine>()
             .HasMany(r => r.Exercises)
             .WithOne(e => e.WorkoutRoutine)
