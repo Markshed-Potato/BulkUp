@@ -309,15 +309,27 @@ static bool IsStrongPassword(string password) =>
 
 static string NormalizePostgresConnectionString(string connectionString)
 {
-    NpgsqlConnectionStringBuilder builder;
-    if (Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) &&
-        (uri.Scheme == "postgres" || uri.Scheme == "postgresql"))
+    connectionString = connectionString.Trim();
+    var isPostgresUri =
+        connectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+        connectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase);
+
+    if (isPostgresUri)
     {
+        if (connectionString.Any(char.IsWhiteSpace) ||
+            !Uri.TryCreate(connectionString, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != "postgres" && uri.Scheme != "postgresql"))
+        {
+            throw new InvalidOperationException(
+                "The Supabase Postgres URL is malformed. Remove spaces and URL-encode special characters in the username or password.");
+        }
+
         var credentials = uri.UserInfo.Split(':', 2);
         if (credentials.Length != 2)
-            throw new InvalidOperationException("The Supabase Postgres URL must include a username and password.");
+            throw new InvalidOperationException(
+                "The Supabase Postgres URL must include a username and password. URL-encode special characters in either value.");
 
-        builder = new NpgsqlConnectionStringBuilder
+        var builder = new NpgsqlConnectionStringBuilder
         {
             Host = uri.Host,
             Port = uri.IsDefaultPort ? 5432 : uri.Port,
@@ -327,16 +339,15 @@ static string NormalizePostgresConnectionString(string connectionString)
             SslMode = SslMode.Require,
             MaxPoolSize = 10
         };
-    }
-    else
-    {
-        builder = new NpgsqlConnectionStringBuilder(connectionString);
-        if (builder.SslMode is SslMode.Disable or SslMode.Prefer)
-            builder.SslMode = SslMode.Require;
-        builder.MaxPoolSize = Math.Min(builder.MaxPoolSize, 10);
+
+        return builder.ConnectionString;
     }
 
-    return builder.ConnectionString;
+    var connectionStringBuilder = new NpgsqlConnectionStringBuilder(connectionString);
+    if (connectionStringBuilder.SslMode is SslMode.Disable or SslMode.Prefer)
+        connectionStringBuilder.SslMode = SslMode.Require;
+    connectionStringBuilder.MaxPoolSize = Math.Min(connectionStringBuilder.MaxPoolSize, 10);
+    return connectionStringBuilder.ConnectionString;
 }
 
 public sealed class RegisterForm

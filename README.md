@@ -32,7 +32,7 @@ Cloudflare Containers require a Workers Paid plan and a running Docker-compatibl
    npm run deploy:cloudflare
    ```
    The first deployment can take several minutes while Cloudflare builds and provisions the container. Wrangler prints the Worker URL; you can add a custom domain from the Cloudflare dashboard.
-4. Add the deployment secrets to the Worker. Use the Supabase Postgres **session pooler** connection string (ADO.NET/Npgsql format or Supabase URI; SSL is required), the project URL, and the publishable/anon key. Never use a service-role key.
+4. Add the deployment secrets to the Worker. Use the Supabase Postgres **session pooler** connection string (ADO.NET/Npgsql format or Supabase URI; SSL is required). If using a URI, remove whitespace and URL-encode special characters in the username or password. Add the project URL and publishable/anon key as well; never use a service-role key.
    ```powershell
    npx wrangler secret put BULKUP_DATABASE_URL
    npx wrangler secret put SUPABASE_URL
