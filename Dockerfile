@@ -1,4 +1,4 @@
-FROM node:20-alpine AS css-build
+FROM node:22-alpine AS css-build
 WORKDIR /src
 COPY package*.json ./
 RUN npm ci

@@ -2,6 +2,9 @@ bin/
 obj/
 node_modules/
 artifacts/
+.wrangler/
+worker-configuration.d.ts
+.dev.vars*
 *.db
 *.db-shm
 *.db-wal

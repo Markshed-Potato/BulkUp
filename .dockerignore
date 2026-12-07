@@ -1,5 +1,7 @@
 .git
 .github
+.wrangler
+.dev.vars*
 .vs
 bin
 obj

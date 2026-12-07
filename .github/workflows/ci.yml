@@ -15,9 +15,11 @@ jobs:
           dotnet-version: 10.0.x
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build:css
+      - run: npm run check:cloudflare
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release
+      - run: npx wrangler deploy --dry-run

@@ -4,7 +4,7 @@ BulkUp is a dark-mode fitness tracker built with Blazor Web App (Interactive Ser
 
 ## Run locally
 
-Requirements: .NET 10 SDK and Node.js 20+.
+Requirements: .NET 10 SDK and Node.js 22+.
 
 ```powershell
 dotnet tool restore
@@ -17,19 +17,35 @@ Local development defaults to SQLite. Set `Supabase__Url` and `Supabase__AnonKey
 
 For iterative UI work, run `npm run watch:css` in a separate terminal while `dotnet watch` is running.
 
-## Deploy to Render with Supabase
+## Deploy to Cloudflare Containers with Supabase
+
+Cloudflare Containers require a Workers Paid plan and a running Docker-compatible engine for image builds. `wrangler.jsonc` routes every request through a Durable Object to the .NET container, including Blazor Server WebSocket upgrades.
 
 1. Create a Supabase project and enable email/password sign-up. Because email verification and recovery are not enabled in this version, turn **Confirm email** off in Supabase Auth settings.
-2. In Render, create a new Blueprint from this repository and branch. `render.yaml` configures the Docker web service and `/healthz` health check.
-3. Add the prompted environment variables in Render:
-   - `ConnectionStrings__BulkUp`: the Supabase Postgres **session pooler** connection string (use the ADO.NET/Npgsql format or Supabase URI; SSL is required).
-   - `Supabase__Url`: the project URL.
-   - `Supabase__AnonKey`: the publishable/anon key. Never use a service-role key.
-4. Deploy. The app creates its private `bulkup` schema and tables on startup. Data Protection keys are stored in Postgres so authentication cookies survive restarts and work across instances.
+2. Install dependencies and authenticate Wrangler:
+   ```powershell
+   npm ci
+   npx wrangler login
+   ```
+3. Deploy the Worker and container once to create the Cloudflare Worker:
+   ```powershell
+   npm run deploy:cloudflare
+   ```
+   The first deployment can take several minutes while Cloudflare builds and provisions the container. Wrangler prints the Worker URL; you can add a custom domain from the Cloudflare dashboard.
+4. Add the deployment secrets to the Worker. Use the Supabase Postgres **session pooler** connection string (ADO.NET/Npgsql format or Supabase URI; SSL is required), the project URL, and the publishable/anon key. Never use a service-role key.
+   ```powershell
+   npx wrangler secret put BULKUP_DATABASE_URL
+   npx wrangler secret put SUPABASE_URL
+   npx wrangler secret put SUPABASE_ANON_KEY
+   ```
+   Wrangler prompts for each value; secrets are not stored in this repository. Open the Worker URL after all three secrets are set.
+5. The app creates its private `bulkup` schema and tables on startup. Data Protection keys are stored in Postgres so authentication cookies survive container restarts. Container internet egress is enabled for Supabase; make sure any Supabase network restrictions allow the connection.
 
 Do not expose the `bulkup` schema through Supabase's Data API. The web server connects directly to Postgres and enforces per-user ownership in its data services. Supabase's browser-facing project URL and anon key are used only by the server-side auth client.
 
 Production requires Postgres and Supabase settings; startup fails clearly if they are missing. SQLite is retained for local development. Existing SQLite records are not automatically copied to Supabase; the first Supabase account can adopt unassigned legacy records only in the database it connects to.
+
+`render.yaml` remains available as an alternative if you choose to deploy the same Docker image on Render instead.
 
 ## Accounts and security
 
@@ -40,7 +56,7 @@ Production requires Postgres and Supabase settings; startup fails clearly if the
 
 ## CI and container
 
-GitHub Actions runs the .NET Release build and Tailwind CSS build on pushes and pull requests. The included `Dockerfile` builds CSS and publishes the .NET app as a non-root-ready container.
+GitHub Actions runs the .NET Release build, Tailwind CSS build, Wrangler configuration check, and a Cloudflare dry-run container build on pushes and pull requests. The included `Dockerfile` builds CSS and publishes the .NET app as a non-root-ready container.
 
 ## Features
 

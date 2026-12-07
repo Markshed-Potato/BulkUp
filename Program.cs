@@ -25,8 +25,8 @@ const string AccessTokenClaim = "bulk:access-token";
 const string RefreshTokenClaim = "bulk:refresh-token";
 const string AccessTokenExpiresClaim = "bulk:access-token-expires";
 
-if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var renderPort) && renderPort is > 0 and < 65536)
-    builder.WebHost.UseUrls($"http://0.0.0.0:{renderPort}");
+if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var configuredPort) && configuredPort is > 0 and < 65536)
+    builder.WebHost.UseUrls($"http://0.0.0.0:{configuredPort}");
 
 if (usePostgres && string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("Set ConnectionStrings:BulkUp to your Supabase Postgres connection string.");

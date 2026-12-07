@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "bulkup",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-07",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "containers": [
+    {
+      "class_name": "BulkUpContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./Dockerfile"
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BULKUP_CONTAINER",
+        "class_name": "BulkUpContainer"
+      }
+    ]
+  },
+  "exports": {
+    "BulkUpContainer": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}
