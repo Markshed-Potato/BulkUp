@@ -1,0 +1,152 @@
+@page "/progress"
+@attribute [Authorize]
+@inject ProgressService ProgressService
+@inject AppDbContext Db
+@inject CurrentUser CurrentUser
+
+<PageTitle>Progress · BulkUp</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">THE PROOF IS IN THE PROCESS</div><h1>Your progress<span class="heading-period">.</span></h1><p>Zoom out, see how far you've come, then keep going.</p></div>
+    <button class="button button-primary" @onclick="() => showWeighIn = !showWeighIn">＋ <span>Log weigh-in</span></button>
+</div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="toast">@message<button @onclick="() => message = null">×</button></div> }
+@if (showWeighIn)
+{
+    <EditForm Model="weighIn" OnValidSubmit="SaveWeighIn">
+        <DataAnnotationsValidator />
+        <div class="panel weigh-form"><div class="eyebrow">@(weighIn.Id > 0 ? "EDIT CHECK-IN" : "NEW CHECK-IN")</div><div class="field-row"><label>Weigh-in date <InputDate @bind-Value="weighIn.Date" /></label><label>Body weight (kg) <InputNumber @bind-Value="weighIn.WeightKg" step="0.1" /></label><ValidationMessage For="() => weighIn.WeightKg" /></div><div class="form-actions"><button type="button" class="blank-link" @onclick="CancelWeighIn">Cancel</button><button type="submit" class="button button-primary">Save weigh-in</button></div></div>
+    </EditForm>
+}
+
+<div class="progress-grid">
+    <section class="panel bodyweight-panel">
+        <div class="panel-heading"><div><div class="eyebrow">BODYWEIGHT · TREND</div><h2>Weight trend</h2></div><div class="chart-legend"><i></i> Bodyweight</div></div>
+        @if (weightHistory.Count < 2)
+        {
+            <div class="empty-state"><span class="empty-icon">⌁</span><strong>Keep logging weigh-ins</strong><span>Your trend will appear once there are at least two data points.</span></div>
+        }
+        else
+        {
+            <div class="big-weight-readout"><strong>@weightHistory[^1].WeightKg.ToString("0.0")</strong><span>kg</span><span class="trend-change">↗ @((weightHistory[^1].WeightKg - weightHistory[0].WeightKg).ToString("+0.0;-0.0;0.0")) kg</span></div>
+            <div class="chart-wrap">
+                <svg class="trend-chart" viewBox="0 0 760 220" preserveAspectRatio="none" role="img" aria-label="Bodyweight history chart">
+                    <line x1="0" y1="25" x2="760" y2="25" class="chart-gridline" /><line x1="0" y1="90" x2="760" y2="90" class="chart-gridline" /><line x1="0" y1="155" x2="760" y2="155" class="chart-gridline" />
+                    <polygon points="@WeightArea" class="chart-area" /><polyline points="@WeightPoints" class="chart-line" />
+                    @foreach (var point in ChartDots) { <circle cx="@point.X" cy="@point.Y" r="4" class="chart-dot" /> }
+                </svg>
+            </div>
+            <div class="chart-labels"><span>@weightHistory[0].Date.ToString("MMM d")</span><span>@weightHistory[weightHistory.Count / 2].Date.ToString("MMM d")</span><span>@weightHistory[^1].Date.ToString("MMM d")</span></div>
+            <div class="chart-footnote"><span><i class="status-dot"></i> Weigh in at a consistent time for the clearest trend.</span><span>@weightHistory.Count entries</span></div>
+        }
+    </section>
+    <section class="panel strength-panel">
+        <div class="panel-heading"><div><div class="eyebrow">LIFTING PERFORMANCE</div><h2>Strength progression</h2></div><span class="strength-icon">↗</span></div>
+        @if (exercises.Count > 0)
+        {
+            <label class="select-label">Choose an exercise <select @bind="selectedExercise" @bind:after="LoadStrength">@foreach (var exercise in exercises) { <option value="@exercise">@exercise</option> }</select></label>
+            @if (strength.Count > 0)
+            {
+                var latest = strength[^1];
+                <div class="strength-score"><div><span>Best working set</span><strong>@latest.MaxWeightKg.ToString("0.#") <small>kg</small></strong></div><div><span>Est. 1RM</span><strong>@latest.EstimatedOneRepMax.ToString("0.#") <small>kg</small></strong></div></div>
+                <div class="strength-chart">
+                    <svg viewBox="0 0 400 130" preserveAspectRatio="none" role="img" aria-label="Estimated one rep max progression">
+                        <line x1="0" y1="20" x2="400" y2="20" class="chart-gridline" /><line x1="0" y1="65" x2="400" y2="65" class="chart-gridline" /><line x1="0" y1="110" x2="400" y2="110" class="chart-gridline" />
+                        <polyline points="@StrengthPoints" class="chart-line" /><circle cx="@StrengthLastPoint.X" cy="@StrengthLastPoint.Y" r="4" class="chart-dot" />
+                    </svg>
+                </div>
+                <div class="strength-history">
+                    @foreach (var point in strength.TakeLast(4).Reverse()) { <div><span>@point.Date.ToString("MMM d")</span><strong>@point.MaxWeightKg.ToString("0.#") kg <small>· est. @point.EstimatedOneRepMax.ToString("0.#")</small></strong></div> }
+                </div>
+                <div class="one-rm-note">Estimated 1RM uses the Epley formula: weight × (1 + reps ÷ 30).</div>
+            }
+            else { <div class="empty-state compact-empty"><strong>No history for this lift yet</strong><span>Log it during a session to build your chart.</span></div> }
+        }
+        else { <div class="empty-state"><span class="empty-icon">↗</span><strong>No lifts recorded yet</strong><span>Complete a workout to unlock strength trends.</span></div> }
+    </section>
+</div>
+
+<section class="panel weigh-table-panel">
+    <div class="panel-heading"><div><div class="eyebrow">YOUR CHECK-INS</div><h2>Weigh-in history</h2></div><span class="meal-count">@weightHistory.Count records</span></div>
+    @if (weightHistory.Count == 0) { <div class="empty-state compact-empty"><strong>No weigh-ins yet</strong><span>Add your first entry to start tracking.</span></div> }
+    else
+    {
+        <div class="weight-table">
+            <div class="weight-table-head"><span>DATE</span><span>WEIGHT</span><span>CHANGE</span><span>FROM GOAL</span><span></span></div>
+            @foreach (var point in weightHistory.TakeLast(10).Reverse())
+            {
+                var index = weightHistory.FindIndex(w => w.Id == point.Id);
+                var previous = index > 0 ? weightHistory[index - 1].WeightKg : point.WeightKg;
+                <div class="weight-table-row"><span>@point.Date.ToString("MMM d, yyyy")</span><strong>@point.WeightKg.ToString("0.0") <small>kg</small></strong><span class="@(point.WeightKg - previous >= 0 ? "positive-change" : "negative-change")">@(index == 0 ? "—" : (point.WeightKg - previous).ToString("+0.0;-0.0;0.0") + " kg")</span><span>@(profile is null ? "—" : (profile.TargetWeightKg - point.WeightKg).ToString("0.0") + " kg")</span><span class="row-actions"><button class="icon-edit" title="Edit weigh-in" @onclick="() => EditWeighIn(point)">✎</button><button class="icon-delete" title="Delete weigh-in" @onclick="() => DeleteWeighIn(point.Id)">×</button></span></div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private List<BodyWeightLog> weightHistory = [];
+    private List<string> exercises = [];
+    private List<StrengthPoint> strength = [];
+    private UserProfile? profile;
+    private string? selectedExercise, message;
+    private bool showWeighIn;
+    private BodyWeightLog weighIn = new() { Date = DateTime.Today };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ownerId = await CurrentUser.GetRequiredIdAsync();
+        profile = await Db.UserProfiles.FirstOrDefaultAsync(p => p.OwnerId == ownerId);
+        await LoadAll();
+    }
+
+    private async Task LoadAll()
+    {
+        weightHistory = await ProgressService.GetWeightHistoryAsync(365);
+        exercises = await ProgressService.GetExercisesAsync();
+        selectedExercise ??= exercises.FirstOrDefault();
+        await LoadStrength();
+    }
+
+    private async Task LoadStrength()
+    {
+        strength = string.IsNullOrWhiteSpace(selectedExercise) ? [] : await ProgressService.GetStrengthHistoryAsync(selectedExercise);
+    }
+
+    private async Task SaveWeighIn()
+    {
+        if (weighIn.Id > 0)
+        {
+            await ProgressService.UpdateWeightAsync(weighIn);
+            message = "Weigh-in updated.";
+        }
+        else
+        {
+            await ProgressService.AddWeightAsync(weighIn);
+            message = "Weigh-in saved.";
+        }
+        showWeighIn = false; weighIn = new() { Date = DateTime.Today };
+        await LoadAll();
+    }
+
+    private void EditWeighIn(BodyWeightLog log) { weighIn = new() { Id = log.Id, Date = log.Date, WeightKg = log.WeightKg }; showWeighIn = true; }
+    private void CancelWeighIn() { showWeighIn = false; weighIn = new() { Date = DateTime.Today }; }
+
+    private async Task DeleteWeighIn(int id)
+    {
+        await ProgressService.DeleteWeightAsync(id);
+        message = "Weigh-in deleted.";
+        await LoadAll();
+    }
+
+    private List<(double X, double Y)> ChartDots => weightHistory.Count < 2 ? [] : weightHistory.Select((w, i) => (X: i * 760d / (weightHistory.Count - 1), Y: WeightY(w.WeightKg))).ToList();
+    private double WeightY(double weight)
+    {
+        var min = weightHistory.Min(w => w.WeightKg);
+        var range = Math.Max(weightHistory.Max(w => w.WeightKg) - min, .2);
+        return 175 - (weight - min) / range * 145;
+    }
+    private string WeightPoints => string.Join(" ", ChartDots.Select(p => $"{p.X:0},{p.Y:0}"));
+    private string WeightArea => $"0,200 {WeightPoints} 760,200";
+    private List<(double X, double Y)> StrengthDots => strength.Count < 2 ? (strength.Count == 1 ? [(0d, 65d)] : []) : strength.Select((p, i) => (i * 400d / (strength.Count - 1), 110 - (p.EstimatedOneRepMax - strength.Min(x => x.EstimatedOneRepMax)) / Math.Max(strength.Max(x => x.EstimatedOneRepMax) - strength.Min(x => x.EstimatedOneRepMax), 1) * 90)).ToList();
+    private string StrengthPoints => string.Join(" ", StrengthDots.Select(p => $"{p.X:0},{p.Y:0}"));
+    private (double X, double Y) StrengthLastPoint => StrengthDots.LastOrDefault();
+}

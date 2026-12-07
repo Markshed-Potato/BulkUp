@@ -1,0 +1,45 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@layout AuthLayout
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Sign in · BulkUp</PageTitle>
+<section class="auth-card">
+    <div class="auth-kicker">WELCOME BACK</div>
+    <h1>Good to have you back<span class="heading-period">.</span></h1>
+    <p class="auth-description">Sign in to pick up where you left off.</p>
+    @if (Registered == "1")
+    {
+        <div class="auth-success">Your account is ready. Sign in to start building.</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="auth-error" role="alert">@Error</div>
+    }
+    <form method="post" action="/account/login" class="auth-form">
+        <AntiforgeryToken />
+        <label for="email">Email address</label>
+        <input id="email" name="Email" type="email" autocomplete="email" placeholder="you@example.com" required />
+        <label for="password">Password</label>
+        <input id="password" name="Password" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+        <label class="remember-row"><input name="RememberMe" type="checkbox" value="true" /> Keep me signed in</label>
+        <button type="submit" class="button button-primary auth-submit">Sign in <span>→</span></button>
+    </form>
+    <div class="auth-switch">New to BulkUp? <a href="/signup">Create an account</a></div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    [SupplyParameterFromQuery(Name = "registered")]
+    public string? Registered { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            Navigation.NavigateTo("/", forceLoad: true);
+    }
+}

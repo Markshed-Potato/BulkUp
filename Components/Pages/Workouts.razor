@@ -1,0 +1,253 @@
+@page "/workouts"
+@attribute [Authorize]
+@inject WorkoutService WorkoutService
+
+<PageTitle>Workouts · BulkUp</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">SHOW UP. PUT IN WORK.</div><h1>Training log<span class="heading-period">.</span></h1><p>Make every rep count, then make the next one better.</p></div>
+    <button class="button button-primary" @onclick="StartEmpty">＋ <span>Log a session</span></button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="toast">@message <button @onclick="() => message = null">×</button></div>
+}
+
+<div class="workout-layout">
+    <section class="workout-main">
+        <div class="panel logger-panel">
+            <div class="panel-heading"><div><div class="eyebrow">LIVE SESSION</div><h2>@(isLogging ? "Your workout" : "Ready when you are")</h2></div><span class="live-pill"><i></i> @(_startedAt.HasValue ? "IN PROGRESS" : "READY")</span></div>
+            @if (!isLogging)
+            {
+                <div class="logger-intro">
+                    <div class="logger-illustration">↗</div><div><strong>Build your session.</strong><p>Choose a split to pre-fill your movements, or start with a blank slate.</p></div>
+                </div>
+                <div class="field-row">
+                    <label class="field-grow">Start from routine
+                        <select @bind="selectedRoutineId">
+                            <option value="0">Choose a routine…</option>
+                            @foreach (var routine in routines) { <option value="@routine.Id">@routine.Name</option> }
+                        </select>
+                    </label>
+                    <button class="button button-subtle align-bottom" @onclick="StartSelected">Start routine →</button>
+                </div>
+                <button class="blank-link" @onclick="StartEmpty">＋ Start an empty session</button>
+            }
+            else
+            {
+                <div class="session-controls">
+                    <label>Session name <input @bind="sessionName" placeholder="e.g. Upper body" /></label>
+                    <label>Duration <span class="duration-input"><input type="number" @bind="duration" min="0" max="600" /><span>min</span></span></label>
+                </div>
+                @if (sets.Count == 0)
+                {
+                    <div class="empty-state"><span class="empty-icon">＋</span><strong>Add your first exercise</strong><span>Build your session one movement at a time.</span></div>
+                }
+                @foreach (var exerciseGroup in sets.GroupBy(s => s.ExerciseName).ToList())
+                {
+                    <div class="exercise-block">
+                        <div class="exercise-heading"><span class="exercise-dot">↗</span><input class="exercise-name-input" @bind="exerciseGroup.First().ExerciseName" @bind:event="oninput" /><button class="remove-link" @onclick="() => RemoveExercise(exerciseGroup.Key)">Remove</button></div>
+                        <div class="set-table">
+                            <div class="set-head"><span>SET</span><span>WEIGHT · KG</span><span>REPS</span><span>RPE</span><span></span></div>
+                            @foreach (var set in sets.Where(s => s.ExerciseName == exerciseGroup.Key).OrderBy(s => s.SetNumber).ToList())
+                            {
+                                <div class="set-row"><span class="set-number">@set.SetNumber.ToString("00")</span><input type="number" step=".5" min="0" @bind="set.WeightKg" @bind:event="oninput" /><input type="number" min="0" @bind="set.Reps" @bind:event="oninput" /><input type="number" min="1" max="10" step=".5" @bind="set.Rpe" @bind:event="oninput" placeholder="—" /><button class="icon-delete" title="Remove set" @onclick="() => sets.Remove(set)">×</button></div>
+                            }
+                        </div>
+                        <button class="add-set-link" @onclick="() => AddSet(exerciseGroup.Key)">＋ Add set</button>
+                    </div>
+                }
+                <button class="add-exercise-button" @onclick="AddExercise">＋ Add exercise</button>
+                <label class="notes-field">Session notes <textarea @bind="notes" rows="2" placeholder="How did it feel? Anything to remember next time?"></textarea></label>
+                <div class="logger-footer"><button class="blank-link" @onclick="CancelSession">Cancel session</button><button class="button button-primary" @onclick="SaveSession" disabled="@(!sets.Any(s => s.WeightKg > 0 && s.Reps > 0))">@(editingSessionId > 0 ? "Save changes" : "Finish & save") <span>✓</span></button></div>
+            }
+        </div>
+        <div class="panel history-panel">
+            <div class="panel-heading"><div><div class="eyebrow">RECENT ACTIVITY</div><h2>Training history</h2></div></div>
+            @if (recentSessions.Count == 0) { <EmptyState Title="No sessions yet" Description="Your saved workouts will appear here." Compact="true" /> }
+            else
+            {
+                <div class="history-list">
+                    @foreach (var session in recentSessions)
+                    {
+                        <div class="history-item"><div class="history-date"><strong>@session.Date.ToString("dd")</strong><span>@session.Date.ToString("MMM").ToUpper()</span></div><div class="history-info"><strong>@(session.RoutineName ?? "Training session")</strong><span>@session.ExerciseLogs.Select(e => e.ExerciseName).Distinct().Count() exercises · @session.DurationMinutes min</span></div><div class="history-volume">@session.ExerciseLogs.Count sets</div><button class="icon-edit" title="Edit workout" @onclick="() => EditSession(session)">✎</button><button class="icon-delete" title="Delete workout" @onclick="() => DeleteSession(session.Id)">×</button></div>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <aside class="workout-aside">
+        <div class="panel routines-panel">
+            <div class="panel-heading"><div><div class="eyebrow">YOUR PROGRAM</div><h2>Routines</h2></div><button class="icon-link" @onclick="() => showRoutineForm = !showRoutineForm" title="Create routine">＋</button></div>
+            @if (showRoutineForm)
+            {
+                <EditForm Model="newRoutine" OnValidSubmit="CreateRoutine">
+                    <DataAnnotationsValidator />
+                    <div class="routine-form">
+                        <div class="routine-form-title">@(editingRoutineId > 0 ? "EDIT ROUTINE" : "NEW ROUTINE")</div>
+                        <label>Routine name <InputText @bind-Value="newRoutine.Name" placeholder="e.g. Upper power" /><ValidationMessage For="() => newRoutine.Name" /></label>
+                        <label>Split day <InputText @bind-Value="newRoutine.SplitDay" placeholder="e.g. Upper" /></label>
+                        <label>Exercises <InputText @bind-Value="exerciseNames" placeholder="Bench press, Row, OHP" /></label>
+                        <button class="button button-primary full-button" type="submit">@(editingRoutineId > 0 ? "Save changes" : "Create routine")</button>
+                    </div>
+                </EditForm>
+            }
+            <div class="routine-list">
+                @foreach (var routine in routines)
+                {
+                    <div class="routine-card"><div class="routine-badge">@RoutineInitial(routine.SplitDay)</div><div class="routine-copy"><strong>@routine.Name</strong><span>@routine.SplitDay · @routine.Exercises.Count movements</span></div>@if (routine.IsCustom) { <button class="routine-delete" title="Edit routine" @onclick="() => EditRoutine(routine)">✎</button> }<button class="routine-play" title="Start routine" @onclick="() => LoadRoutine(routine)">→</button>@if (routine.IsCustom) { <button class="routine-delete" title="Delete routine" @onclick="() => DeleteRoutine(routine.Id)">×</button> }</div>
+                }
+            </div>
+            <div class="routine-hint"><span>✦</span> Keep your split balanced and leave room for recovery.</div>
+        </div>
+        <div class="panel pr-aside">
+            <div class="aside-stat-number">01<span>+</span></div><div class="eyebrow">REP AT A TIME</div><p>Progress isn’t linear. It’s showing up again after the hard days.</p>
+        </div>
+    </aside>
+</div>
+
+@code {
+    private List<WorkoutRoutine> routines = [];
+    private List<WorkoutSession> recentSessions = [];
+    private readonly List<WorkoutSetInputModel> sets = [];
+    private int selectedRoutineId;
+    private bool isLogging, showRoutineForm;
+    private string? message;
+    private string? sessionName, notes;
+    private int duration = 60;
+    private DateTime? _startedAt;
+    private int editingSessionId;
+    private RoutineForm newRoutine = new();
+    private string exerciseNames = "";
+    private int editingRoutineId;
+
+    protected override async Task OnInitializedAsync() => await Refresh();
+
+    private async Task Refresh()
+    {
+        routines = await WorkoutService.GetRoutinesAsync();
+        recentSessions = await WorkoutService.GetRecentSessionsAsync();
+    }
+
+    private void StartEmpty()
+    {
+        sets.Clear(); sessionName = "Training session"; notes = ""; duration = 60; editingSessionId = 0; isLogging = true; _startedAt = DateTime.Now;
+    }
+
+    private void StartSelected()
+    {
+        var routine = routines.FirstOrDefault(r => r.Id == selectedRoutineId);
+        if (routine is not null) LoadRoutine(routine);
+    }
+
+    private void LoadRoutine(WorkoutRoutine routine)
+    {
+        sets.Clear();
+        foreach (var exercise in routine.Exercises.OrderBy(e => e.SortOrder))
+            for (var i = 1; i <= exercise.TargetSets; i++)
+                sets.Add(new WorkoutSetInputModel { ExerciseName = exercise.ExerciseName, SetNumber = i });
+        sessionName = routine.Name; notes = ""; duration = 60; editingSessionId = 0; isLogging = true; _startedAt = DateTime.Now;
+    }
+
+    private void EditSession(WorkoutSession session)
+    {
+        sets.Clear();
+        sets.AddRange(session.ExerciseLogs.OrderBy(e => e.ExerciseName).ThenBy(e => e.SetNumber).Select(e => new WorkoutSetInputModel
+        {
+            ExerciseName = e.ExerciseName,
+            SetNumber = e.SetNumber,
+            WeightKg = e.WeightKg,
+            Reps = e.Reps,
+            Rpe = e.RPE
+        }));
+        editingSessionId = session.Id;
+        sessionName = session.RoutineName ?? "Training session";
+        duration = session.DurationMinutes;
+        notes = session.Notes;
+        _startedAt = session.Date;
+        isLogging = true;
+    }
+
+    private void AddExercise()
+    {
+        var name = $"New exercise {sets.Select(s => s.ExerciseName).Distinct().Count() + 1}";
+        sets.Add(new WorkoutSetInputModel { ExerciseName = name, SetNumber = 1 });
+    }
+
+    private void AddSet(string exercise)
+    {
+        var count = sets.Count(s => s.ExerciseName == exercise);
+        sets.Add(new WorkoutSetInputModel { ExerciseName = exercise, SetNumber = count + 1 });
+    }
+
+    private void RemoveExercise(string exercise) => sets.RemoveAll(s => s.ExerciseName == exercise);
+    private void CancelSession() { isLogging = false; editingSessionId = 0; sets.Clear(); }
+
+    private async Task SaveSession()
+    {
+        var wasEditing = editingSessionId > 0;
+        var foundPr = await WorkoutService.SaveSessionAsync(sessionName, duration, notes, sets.Select(s => new WorkoutSetInput(s.ExerciseName, s.SetNumber, s.WeightKg, s.Reps, s.Rpe)), wasEditing ? editingSessionId : null);
+        isLogging = false;
+        message = foundPr
+            ? wasEditing ? "Workout updated with a new PR!" : "Workout saved. Your new records are in!"
+            : wasEditing ? "Workout updated." : "Workout saved successfully.";
+        editingSessionId = 0;
+        sets.Clear();
+        await Refresh();
+    }
+
+    private async Task CreateRoutine()
+    {
+        var exercises = exerciseNames.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (editingRoutineId > 0)
+        {
+            await WorkoutService.UpdateRoutineAsync(editingRoutineId, newRoutine.Name, newRoutine.SplitDay, exercises);
+            message = "Routine updated.";
+        }
+        else
+        {
+            await WorkoutService.CreateRoutineAsync(newRoutine.Name, newRoutine.SplitDay, exercises);
+            message = "Routine created.";
+        }
+        newRoutine = new(); exerciseNames = ""; editingRoutineId = 0; showRoutineForm = false;
+        await Refresh();
+    }
+
+    private void EditRoutine(WorkoutRoutine routine)
+    {
+        editingRoutineId = routine.Id;
+        newRoutine = new() { Name = routine.Name, SplitDay = routine.SplitDay };
+        exerciseNames = string.Join(", ", routine.Exercises.OrderBy(e => e.SortOrder).Select(e => e.ExerciseName));
+        showRoutineForm = true;
+    }
+
+    private async Task DeleteRoutine(int id)
+    {
+        await WorkoutService.DeleteRoutineAsync(id); message = "Routine deleted."; await Refresh();
+    }
+
+    private async Task DeleteSession(int id)
+    {
+        await WorkoutService.DeleteSessionAsync(id); message = "Workout deleted."; await Refresh();
+    }
+
+    private static string RoutineInitial(string day) => string.IsNullOrWhiteSpace(day) ? "•" : day[..1].ToUpperInvariant();
+
+    private sealed class WorkoutSetInputModel
+    {
+        public string ExerciseName { get; set; } = "";
+        public int SetNumber { get; set; }
+        public double WeightKg { get; set; }
+        public int Reps { get; set; }
+        public double? Rpe { get; set; }
+    }
+
+    private sealed class RoutineForm
+    {
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(80)]
+        public string Name { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required]
+        public string SplitDay { get; set; } = "";
+    }
+}

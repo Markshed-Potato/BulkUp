@@ -1,0 +1,24 @@
+<div class="empty-state @(Compact ? "compact-empty" : "")">
+    @if (!string.IsNullOrWhiteSpace(Icon))
+    {
+        <span class="empty-icon">@Icon</span>
+    }
+    <strong>@Title</strong>
+    @if (!string.IsNullOrWhiteSpace(Description))
+    {
+        <span>@Description</span>
+    }
+    @if (!string.IsNullOrWhiteSpace(LinkText) && !string.IsNullOrWhiteSpace(Href))
+    {
+        <a class="text-link" href="@Href">@LinkText</a>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Icon { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? LinkText { get; set; }
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public bool Compact { get; set; }
+}

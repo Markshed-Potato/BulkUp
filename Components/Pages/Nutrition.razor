@@ -1,0 +1,155 @@
+@page "/nutrition"
+@attribute [Authorize]
+@inject NutritionService NutritionService
+@inject AppDbContext Db
+@inject CurrentUser CurrentUser
+
+<PageTitle>Nutrition · BulkUp</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">EAT TO GROW</div><h1>Fuel your progress<span class="heading-period">.</span></h1><p>A good surplus is built one thoughtful meal at a time.</p></div>
+    <div class="date-picker"><button @onclick="PreviousDay" aria-label="Previous day">←</button><input type="date" @bind="selectedDate" @bind:after="LoadMeals" /><button @onclick="NextDay" aria-label="Next day">→</button></div>
+</div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="toast">@message<button @onclick="() => message = null">×</button></div> }
+
+<div class="nutrition-layout">
+    <div class="nutrition-main">
+        <section class="panel day-overview">
+            <div class="panel-heading"><div><div class="eyebrow">@selectedDate.ToString("dddd, MMMM d").ToUpperInvariant()</div><h2>Daily intake</h2></div><span class="intake-status">@((profile is not null && totals.Calories >= profile.DailyCalorieGoal) ? "TARGET HIT ✓" : "IN PROGRESS")</span></div>
+            @if (profile is not null)
+            {
+                <div class="intake-calories">
+                    <div class="calorie-ring large-ring" style="--progress:@Percent(totals.Calories, profile.DailyCalorieGoal)%"><div><strong>@totals.Calories.ToString("N0")</strong><small>of @profile.DailyCalorieGoal.ToString("N0") kcal</small></div></div>
+                    <div class="intake-summary"><div><span>Still to go</span><strong>@Math.Max(profile.DailyCalorieGoal - totals.Calories, 0).ToString("N0") <small>kcal</small></strong></div><div><span>Meals logged</span><strong>@meals.Count <small>today</small></strong></div><div><span>Daily surplus</span><strong class="emerald-text">@Surplus.ToString("+0;-0;0") <small>kcal</small></strong></div></div>
+                </div>
+                <div class="macro-cards">
+                    @MacroCard("Protein", totals.Protein, profile.DailyProteinGoalG, "g", "amber", "P")
+                    @MacroCard("Carbs", totals.Carbs, profile.DailyCarbsGoalG, "g", "orange", "C")
+                    @MacroCard("Fats", totals.Fats, profile.DailyFatsGoalG, "g", "emerald", "F")
+                </div>
+            }
+        </section>
+        <section class="panel meals-panel">
+            <div class="panel-heading"><div><div class="eyebrow">YOUR FOOD JOURNAL</div><h2>Meals & snacks</h2></div><span class="meal-count">@meals.Count entries</span></div>
+            @if (meals.Count == 0) { <EmptyState Icon="◉" Title="No meals logged for this day" Description="Start with a quick add or grab a favorite meal preset." /> }
+            else
+            {
+                <div class="meal-list">
+                    @foreach (var meal in meals)
+                    {
+                        <div class="meal-item"><div class="meal-category-icon">@CategoryIcon(meal.Category)</div><div class="meal-main"><strong>@meal.MealName</strong><span>@meal.Category.ToString().Replace("Workout", "-workout").ToUpperInvariant()</span></div><div class="meal-macros"><strong>@meal.Calories <small>kcal</small></strong><span>P @meal.ProteinG.ToString("0.#") · C @meal.CarbsG.ToString("0.#") · F @meal.FatsG.ToString("0.#")</span></div><button class="icon-edit" title="Edit meal" @onclick="() => EditMeal(meal)">✎</button><button class="icon-delete" title="Delete meal" @onclick="() => DeleteMeal(meal.Id)">×</button></div>
+                    }
+                </div>
+            }
+            @if (showMealForm)
+            {
+                <EditForm Model="mealForm" OnValidSubmit="SaveMeal">
+                    <DataAnnotationsValidator />
+                    <div class="quick-add-form">
+                        <div class="field-row"><label class="field-grow">Meal name <InputText @bind-Value="mealForm.MealName" placeholder="e.g. Turkey sandwich" /><ValidationMessage For="() => mealForm.MealName" /></label><label>Category <InputSelect @bind-Value="mealForm.Category">@foreach (var cat in Enum.GetValues<MealCategory>()) { <option value="@cat">@cat.ToString().Replace("Workout", "-workout")</option> }</InputSelect></label></div>
+                        <div class="field-row nutrition-numbers"><label>Calories <InputNumber @bind-Value="mealForm.Calories" /></label><label>Protein (g) <InputNumber @bind-Value="mealForm.ProteinG" /></label><label>Carbs (g) <InputNumber @bind-Value="mealForm.CarbsG" /></label><label>Fats (g) <InputNumber @bind-Value="mealForm.FatsG" /></label></div>
+                        <div class="form-actions"><button type="button" class="blank-link" @onclick="() => showMealForm = false">Cancel</button><button type="submit" class="button button-primary">@(mealForm.Id > 0 ? "Save changes" : "Add to journal")</button></div>
+                    </div>
+                </EditForm>
+            }
+            else { <button class="add-meal-row" @onclick="() => showMealForm = true">＋ Add a meal or snack</button> }
+        </section>
+    </div>
+    <aside class="nutrition-aside">
+        <section class="panel presets-panel">
+            <div class="panel-heading"><div><div class="eyebrow">FAN FAVORITES</div><h2>Frequent bulk meals</h2></div><span class="sparkle">✦</span></div>
+            <div class="preset-list">
+                @foreach (var preset in presets)
+                {
+                    <button class="preset-item" @onclick="() => AddPreset(preset)">
+                        <span class="preset-icon @preset.Color">@preset.Icon</span><span class="preset-copy"><strong>@preset.Name</strong><small>@preset.Calories kcal · @preset.Protein g protein</small></span><span class="preset-add">＋</span>
+                    </button>
+                }
+            </div>
+        </section>
+        <div class="planner-note"><div class="note-icon">✦</div><div><strong>Good fuel, no guesswork.</strong><p>Consistent protein and a modest surplus make the difference. Keep it simple and keep it steady.</p><a href="/profile">Review your targets →</a></div></div>
+    </aside>
+</div>
+
+@code {
+    private DateTime selectedDate = DateTime.Today;
+    private List<MealLog> meals = [];
+    private MacroTotals totals = new(0, 0, 0, 0);
+    private UserProfile? profile;
+    private bool showMealForm;
+    private string? message;
+    private MealForm mealForm = new();
+    private int Surplus => profile is null ? 0 : profile.DailyCalorieGoal - (int)Math.Round((10 * profile.CurrentWeightKg + 6.25 * profile.HeightCm - 5 * profile.Age + 5) * 1.55);
+    private static readonly List<MealPreset> presets = [
+        new("Chicken & rice bowl", "High protein · Easy prep", 740, 56, 88, 16, MealCategory.Lunch, "▤", "amber"),
+        new("Mass gainer shake", "Fast calories · Post-workout", 510, 38, 68, 10, MealCategory.PostWorkout, "◌", "orange"),
+        new("Peanut butter oats", "Slow fuel · Breakfast", 620, 31, 72, 24, MealCategory.Breakfast, "◉", "emerald"),
+        new("Greek yogurt & berries", "Protein snack · Anytime", 290, 22, 36, 5, MealCategory.Snack, "✦", "violet")
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ownerId = await CurrentUser.GetRequiredIdAsync();
+        profile = await Db.UserProfiles.FirstOrDefaultAsync(p => p.OwnerId == ownerId);
+        await LoadMeals();
+    }
+
+    private async Task LoadMeals()
+    {
+        meals = await NutritionService.GetMealsAsync(selectedDate);
+        totals = new MacroTotals(meals.Sum(m => m.Calories), meals.Sum(m => m.ProteinG), meals.Sum(m => m.CarbsG), meals.Sum(m => m.FatsG));
+    }
+
+    private async Task SaveMeal()
+    {
+        var meal = new MealLog { Id = mealForm.Id, Date = selectedDate, MealName = mealForm.MealName, Category = mealForm.Category, Calories = mealForm.Calories, ProteinG = mealForm.ProteinG, CarbsG = mealForm.CarbsG, FatsG = mealForm.FatsG };
+        if (mealForm.Id > 0)
+        {
+            await NutritionService.UpdateMealAsync(meal);
+            message = "Meal updated.";
+        }
+        else
+        {
+            await NutritionService.SaveMealAsync(meal);
+            message = "Meal added to your journal.";
+        }
+        mealForm = new(); showMealForm = false; await LoadMeals();
+    }
+
+    private void EditMeal(MealLog meal)
+    {
+        mealForm = new() { Id = meal.Id, MealName = meal.MealName, Category = meal.Category, Calories = meal.Calories, ProteinG = meal.ProteinG, CarbsG = meal.CarbsG, FatsG = meal.FatsG };
+        showMealForm = true;
+    }
+
+    private async Task AddPreset(MealPreset preset)
+    {
+        await NutritionService.SaveMealAsync(new MealLog { Date = selectedDate, MealName = preset.Name, Category = preset.Category, Calories = preset.Calories, ProteinG = preset.Protein, CarbsG = preset.Carbs, FatsG = preset.Fats });
+        message = $"{preset.Name} added."; await LoadMeals();
+    }
+
+    private async Task DeleteMeal(int id)
+    {
+        await NutritionService.DeleteMealAsync(id); message = "Meal removed."; await LoadMeals();
+    }
+
+    private async Task PreviousDay() { selectedDate = selectedDate.AddDays(-1); await LoadMeals(); }
+    private async Task NextDay() { selectedDate = selectedDate.AddDays(1); await LoadMeals(); }
+    private static string CategoryIcon(MealCategory category) => category switch { MealCategory.Breakfast => "☼", MealCategory.Lunch => "◷", MealCategory.Dinner => "☾", MealCategory.PreWorkout => "↗", MealCategory.PostWorkout => "↑", _ => "✦" };
+    private static double Percent(double value, double goal) => goal <= 0 ? 0 : Math.Clamp(value / goal * 100, 0, 100);
+    private RenderFragment MacroCard(string name, double value, double goal, string unit, string color, string icon) => @<div class="macro-card">
+        <div class="macro-card-top"><span class="macro-badge @color">@icon</span><span class="macro-target">@value.ToString("0") <small>/ @goal@unit</small></span></div><strong>@name</strong><div class="progress-track"><span class="@($"{color}-bar")" style="width:@Percent(value, goal)%"></span></div><small class="macro-remaining">@Math.Max(goal - value, 0).ToString("0") @unit left</small>
+    </div>;
+
+    private sealed class MealForm
+    {
+        public int Id { get; set; }
+        [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(100)]
+        public string MealName { get; set; } = "";
+        public MealCategory Category { get; set; } = MealCategory.Snack;
+        [System.ComponentModel.DataAnnotations.Range(0, 5000)] public int Calories { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, 500)] public double ProteinG { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, 1000)] public double CarbsG { get; set; }
+        [System.ComponentModel.DataAnnotations.Range(0, 500)] public double FatsG { get; set; }
+    }
+    private sealed record MealPreset(string Name, string Desc, int Calories, double Protein, double Carbs, double Fats, MealCategory Category, string Icon, string Color);
+}

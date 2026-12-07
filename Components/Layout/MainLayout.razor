@@ -1,0 +1,60 @@
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Routing
+
+<div class="app-shell bg-zinc-950 text-zinc-100">
+    <aside class="sidebar">
+        <a class="brand" href="/">
+            <span class="brand-mark">B</span>
+            <span>Bulk<span class="brand-accent">Up</span><small>BUILD WITH INTENTION</small></span>
+        </a>
+        <div class="nav-caption">TRAINING</div>
+        <nav class="side-nav">
+            <NavLink href="/" Match="NavLinkMatch.All"><span class="nav-icon">◫</span> Dashboard</NavLink>
+            <NavLink href="/workouts"><span class="nav-icon">↗</span> Workouts</NavLink>
+            <NavLink href="/nutrition"><span class="nav-icon">◉</span> Nutrition</NavLink>
+            <NavLink href="/progress"><span class="nav-icon">⌁</span> Progress</NavLink>
+        </nav>
+        <div class="nav-caption secondary-caption">ACCOUNT</div>
+        <nav class="side-nav">
+            <NavLink href="/profile"><span class="nav-icon">◎</span> Profile & goals</NavLink>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="mini-coach-icon">✦</div>
+            <div><strong>Stay consistent.</strong><span>Small wins stack up.</span></div>
+        </div>
+    </aside>
+    <main class="main-area">
+        <header class="topbar">
+            <div class="mobile-brand"><span class="brand-mark">B</span> Bulk<span class="brand-accent">Up</span></div>
+            <div class="topbar-spacer"></div>
+            <div class="today-chip"><span class="live-dot"></span> @DateTime.Now.ToString("dddd, MMM d")</div>
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <a href="/profile" class="avatar" aria-label="Profile">@Initials(auth.User.Identity?.Name)</a>
+                    <form method="post" action="/account/logout" class="logout-form">
+                        <AntiforgeryToken />
+                        <button type="submit" class="logout-button">Sign out</button>
+                    </form>
+                </Authorized>
+            </AuthorizeView>
+        </header>
+        <div class="content-area">@Body</div>
+    </main>
+    <nav class="mobile-nav">
+        <NavLink href="/" Match="NavLinkMatch.All"><span>◫</span>Home</NavLink>
+        <NavLink href="/workouts"><span>↗</span>Train</NavLink>
+        <NavLink href="/nutrition"><span>◉</span>Fuel</NavLink>
+        <NavLink href="/progress"><span>⌁</span>Progress</NavLink>
+        <NavLink href="/profile"><span>◎</span>Profile</NavLink>
+    </nav>
+</div>
+<div id="blazor-error-ui" data-nosnippet>
+    Something went wrong. <a href="." class="reload">Reload</a><span class="dismiss">×</span>
+</div>
+
+@code {
+    private static string Initials(string? email) => string.IsNullOrWhiteSpace(email)
+        ? "BU"
+        : string.Concat(email.Split('@')[0].Split('.', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2).Select(part => char.ToUpperInvariant(part[0])));
+}

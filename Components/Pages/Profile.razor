@@ -1,0 +1,98 @@
+@page "/profile"
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject CurrentUser CurrentUser
+
+<PageTitle>Profile & goals · BulkUp</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">YOUR PLAN, YOUR PACE</div><h1>Profile & goals<span class="heading-period">.</span></h1><p>Tune your targets to match the body you're building.</p></div>
+</div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="toast">@message<button @onclick="() => message = null">×</button></div> }
+@if (profile is null)
+{
+    <div class="loading-panel">Loading your profile…</div>
+}
+else
+{
+    <div class="profile-layout">
+        <section class="panel profile-form-panel">
+            <div class="panel-heading"><div><div class="eyebrow">THE BASICS</div><h2>About you</h2></div><div class="profile-avatar-large">AM</div></div>
+            <EditForm Model="profile" OnValidSubmit="SaveProfile">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="profile-fields">
+                    <label class="wide-field">Display name <InputText @bind-Value="profile.Name" /></label>
+                    <label>Age <div class="unit-input"><InputNumber @bind-Value="profile.Age" /><span>years</span></div><ValidationMessage For="() => profile.Age" /></label>
+                    <label>Height <div class="unit-input"><InputNumber @bind-Value="profile.HeightCm" step="0.5" /><span>cm</span></div><ValidationMessage For="() => profile.HeightCm" /></label>
+                    <label>Current weight <div class="unit-input"><InputNumber @bind-Value="profile.CurrentWeightKg" step="0.1" /><span>kg</span></div><ValidationMessage For="() => profile.CurrentWeightKg" /></label>
+                    <label>Target weight <div class="unit-input"><InputNumber @bind-Value="profile.TargetWeightKg" step="0.1" /><span>kg</span></div><ValidationMessage For="() => profile.TargetWeightKg" /></label>
+                </div>
+                <div class="form-divider"></div>
+                <div class="profile-subheading"><div><div class="eyebrow">DAILY TARGETS</div><h3>Nutrition goals</h3></div><span>Recommended values are estimates</span></div>
+                <div class="profile-fields target-fields">
+                    <label>Calories <div class="unit-input"><InputNumber @bind-Value="profile.DailyCalorieGoal" /><span>kcal</span></div><ValidationMessage For="() => profile.DailyCalorieGoal" /></label>
+                    <label>Protein <div class="unit-input"><InputNumber @bind-Value="profile.DailyProteinGoalG" /><span>g</span></div><ValidationMessage For="() => profile.DailyProteinGoalG" /></label>
+                    <label>Carbohydrates <div class="unit-input"><InputNumber @bind-Value="profile.DailyCarbsGoalG" /><span>g</span></div><ValidationMessage For="() => profile.DailyCarbsGoalG" /></label>
+                    <label>Fats <div class="unit-input"><InputNumber @bind-Value="profile.DailyFatsGoalG" /><span>g</span></div><ValidationMessage For="() => profile.DailyFatsGoalG" /></label>
+                </div>
+                <div class="profile-form-footer"><span>Changes update your dashboard and nutrition planner.</span><button type="submit" class="button button-primary">Save profile <span>✓</span></button></div>
+            </EditForm>
+        </section>
+        <aside class="calculator-column">
+            <section class="panel calculator-panel">
+                <div class="panel-heading"><div><div class="eyebrow">SMART START</div><h2>Lean bulk calculator</h2></div><span class="calculator-icon">✦</span></div>
+                <p class="calculator-description">A practical starting point for steady muscle gain, based on your current stats.</p>
+                <div class="calc-results">
+                    <div class="calc-result"><span>Estimated TDEE</span><strong>@Tdee.ToString("N0") <small>kcal / day</small></strong><small>Maintenance calories at moderate activity</small></div>
+                    <div class="calc-result highlight-result"><span>Lean bulk target</span><strong>@SuggestedCalories.ToString("N0") <small>kcal / day</small></strong><small>TDEE + 350 kcal daily surplus</small></div>
+                    <div class="calc-result"><span>Protein target</span><strong>@SuggestedProtein <small>g / day</small></strong><small>2.0 g per kg bodyweight</small></div>
+                </div>
+                <button class="button button-primary full-button" @onclick="ApplySuggestions">Use suggested targets <span>→</span></button>
+                <div class="calculator-disclaimer">Estimates use the Mifflin–St Jeor equation with moderate activity and are intended as a starting point. Adjust based on your real-world trend.</div>
+            </section>
+            <section class="goal-card">
+                <div class="goal-card-header"><span class="goal-icon">↗</span><span class="eyebrow">YOUR NEXT MILESTONE</span></div>
+                <strong>@Math.Max(profile.TargetWeightKg - profile.CurrentWeightKg, 0).ToString("0.0") <small>kg to go</small></strong>
+                <div class="weight-track"><span style="width:@ProgressPercent%"></span></div>
+                <div class="goal-card-footer"><span>@profile.CurrentWeightKg.ToString("0.0") kg</span><span>Goal @profile.TargetWeightKg.ToString("0.0") kg</span></div>
+            </section>
+        </aside>
+    </div>
+}
+
+@code {
+    private UserProfile? profile;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ownerId = await CurrentUser.GetRequiredIdAsync();
+        profile = await Db.UserProfiles.FirstOrDefaultAsync(p => p.OwnerId == ownerId);
+        if (profile is null)
+        {
+            profile = new UserProfile { OwnerId = ownerId };
+            Db.UserProfiles.Add(profile);
+            await Db.SaveChangesAsync();
+        }
+    }
+
+    private double Bmr => profile is null ? 0 : 10 * profile.CurrentWeightKg + 6.25 * profile.HeightCm - 5 * profile.Age + 5;
+    private int Tdee => (int)Math.Round(Bmr * 1.55);
+    private int SuggestedCalories => Tdee + 350;
+    private int SuggestedProtein => profile is null ? 0 : (int)Math.Round(profile.CurrentWeightKg * 2);
+    private double ProgressPercent => profile is null ? 0 : Math.Clamp(profile.CurrentWeightKg / Math.Max(profile.TargetWeightKg, 1) * 100, 0, 100);
+
+    private void ApplySuggestions()
+    {
+        if (profile is null) return;
+        profile.DailyCalorieGoal = SuggestedCalories;
+        profile.DailyProteinGoalG = SuggestedProtein;
+        message = "Suggested calorie and protein targets applied. Save your profile to keep them.";
+    }
+
+    private async Task SaveProfile()
+    {
+        await Db.SaveChangesAsync();
+        message = "Profile and goals saved.";
+    }
+}

@@ -1,0 +1,42 @@
+@page "/signup"
+@attribute [AllowAnonymous]
+@layout AuthLayout
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Create account · BulkUp</PageTitle>
+<section class="auth-card">
+    <div class="auth-kicker">START YOUR BUILD</div>
+    <h1>Make consistency count<span class="heading-period">.</span></h1>
+    <p class="auth-description">Create your account and make this your training home.</p>
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="auth-error" role="alert">@Error</div>
+    }
+    <form method="post" action="/account/register" class="auth-form">
+        <AntiforgeryToken />
+        <label for="name">Your name</label>
+        <input id="name" name="Name" type="text" autocomplete="name" placeholder="Alex Morgan" maxlength="80" required />
+        <label for="email">Email address</label>
+        <input id="email" name="Email" type="email" autocomplete="email" placeholder="you@example.com" required />
+        <label for="password">Password</label>
+        <input id="password" name="Password" type="password" autocomplete="new-password" placeholder="At least 10 characters" minlength="10" required />
+        <label for="confirm-password">Confirm password</label>
+        <input id="confirm-password" name="ConfirmPassword" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="10" required />
+        <p class="auth-hint">Use at least 10 characters, including uppercase, lowercase, a number, and a symbol.</p>
+        <button type="submit" class="button button-primary auth-submit">Create account <span>→</span></button>
+    </form>
+    <div class="auth-switch">Already have an account? <a href="/login">Sign in</a></div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated == true)
+            Navigation.NavigateTo("/", forceLoad: true);
+    }
+}

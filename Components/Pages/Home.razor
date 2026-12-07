@@ -1,0 +1,128 @@
+@page "/"
+@attribute [Authorize]
+@inject AppDbContext Db
+@inject CurrentUser CurrentUser
+@inject WorkoutService WorkoutService
+@inject NutritionService NutritionService
+@inject ProgressService ProgressService
+@using Microsoft.AspNetCore.Components
+
+<PageTitle>Dashboard · BulkUp</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">THE DAILY BUILD</div><h1>Let’s build, @FirstName<span class="heading-period">.</span></h1><p>Your consistency is adding up. Keep the momentum going.</p></div>
+    <a class="button button-primary" href="/workouts">＋ <span>Start a workout</span></a>
+</div>
+
+<div class="dashboard-grid">
+    <section class="panel nutrition-panel">
+        <div class="panel-heading"><div><div class="eyebrow">DAILY FUEL</div><h2>Calories & macros</h2></div><a class="text-link" href="/nutrition">Log food <span>↗</span></a></div>
+        @if (profile is not null)
+        {
+            <div class="calorie-row">
+                <div class="calorie-ring" style="--progress:@Percent(calories, profile.DailyCalorieGoal)%"><div><strong>@calories.ToString("N0")</strong><small>eaten</small></div></div>
+                <div class="calorie-copy"><div><span>Daily target</span><strong>@profile.DailyCalorieGoal.ToString("N0") <small>kcal</small></strong></div><div><span>Remaining</span><strong class="amber-text">@Math.Max(profile.DailyCalorieGoal - calories, 0).ToString("N0") <small>kcal</small></strong></div></div>
+            </div>
+            <div class="macro-list">
+                @MacroRow("Protein", protein, profile.DailyProteinGoalG, "g", "amber")
+                @MacroRow("Carbs", carbs, profile.DailyCarbsGoalG, "g", "orange")
+                @MacroRow("Fats", fats, profile.DailyFatsGoalG, "g", "emerald")
+            </div>
+        }
+    </section>
+
+    <section class="panel weight-panel">
+        <div class="panel-heading"><div><div class="eyebrow">THE LONG GAME</div><h2>Weight trend</h2></div><a class="icon-link" href="/progress">↗</a></div>
+        @if (profile is not null)
+        {
+            <div class="weight-summary"><div><strong>@profile.CurrentWeightKg.ToString("0.0")</strong><span>kg now</span></div><div class="weight-arrow">→</div><div><strong class="muted-number">@profile.TargetWeightKg.ToString("0.0")</strong><span>kg goal</span></div></div>
+            <div class="weight-track"><span style="width:@Percent(profile.CurrentWeightKg - 68, profile.TargetWeightKg - 68)%"></span></div>
+            <div class="weight-meta"><span>@WeeklyChange.ToString("+0.0;-0.0;0.0") kg this week</span><span>@Math.Max(profile.TargetWeightKg - profile.CurrentWeightKg, 0).ToString("0.0") kg to go</span></div>
+            <div class="weight-chart">
+                @if (weightLogs.Count > 1)
+                {
+                    <svg viewBox="0 0 360 70" preserveAspectRatio="none" role="img" aria-label="Recent bodyweight trend">
+                        <defs><linearGradient id="weightFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f59e0b" stop-opacity=".24" /><stop offset="1" stop-color="#f59e0b" stop-opacity="0" /></linearGradient></defs>
+                        <polygon points="@WeightArea" fill="url(#weightFill)" />
+                        <polyline points="@WeightPoints" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                }
+            </div>
+        }
+    </section>
+
+    <section class="panel split-panel">
+        <div class="panel-heading"><div><div class="eyebrow">YOUR NEXT SESSION</div><h2>Today's split</h2></div><span class="split-tag">@todaySplit?.SplitDay</span></div>
+        @if (todaySplit is not null)
+        {
+            <div class="split-title">@todaySplit.Name</div>
+            <div class="split-exercises">@string.Join(" · ", todaySplit.Exercises.Take(3).Select(e => e.ExerciseName))<span> +@(Math.Max(todaySplit.Exercises.Count - 3, 0)) more</span></div>
+            <a class="button button-primary full-button" href="/workouts">Start this workout <span>→</span></a>
+        }
+        else
+        {
+            <div class="empty-state compact-empty"><span class="empty-icon">◷</span><strong>Recovery is productive.</strong><span>Pick a routine whenever you're ready.</span><a class="text-link" href="/workouts">Browse routines →</a></div>
+        }
+    </section>
+
+    <section class="panel pr-panel">
+        <div class="panel-heading"><div><div class="eyebrow">MOMENTS THAT MATTER</div><h2>Recent PRs</h2></div><span class="pr-spark">✦</span></div>
+        @if (prs.Count == 0)
+        {
+            <EmptyState Icon="✦" Title="Your next PR is waiting." Description="Log a workout to start your record book." Compact="true" />
+        }
+        else
+        {
+            <div class="pr-list">
+                @foreach (var pr in prs)
+                {
+                    <div class="pr-item"><div class="pr-icon">↑</div><div class="pr-info"><strong>@pr.ExerciseName</strong><span>@pr.WorkoutSession.Date.ToString("MMM d") · @pr.Reps reps</span></div><strong class="pr-weight">@pr.WeightKg.ToString("0.#")<small> kg</small></strong></div>
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    private UserProfile? profile;
+    private int calories;
+    private double protein, carbs, fats;
+    private List<BodyWeightLog> weightLogs = [];
+    private List<ExerciseLog> prs = [];
+    private WorkoutRoutine? todaySplit;
+
+    private string FirstName => profile?.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
+    private double WeeklyChange
+    {
+        get
+        {
+            if (weightLogs.Count < 2) return 0;
+            var baseline = weightLogs.FirstOrDefault(w => w.Date.Date >= DateTime.Today.AddDays(-7)) ?? weightLogs[0];
+            return weightLogs[^1].WeightKg - baseline.WeightKg;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ownerId = await CurrentUser.GetRequiredIdAsync();
+        profile = await Db.UserProfiles.FirstOrDefaultAsync(p => p.OwnerId == ownerId);
+        if (profile is null) return;
+        var meals = await NutritionService.GetMealsAsync(DateTime.Today);
+        calories = meals.Sum(m => m.Calories);
+        protein = meals.Sum(m => m.ProteinG);
+        carbs = meals.Sum(m => m.CarbsG);
+        fats = meals.Sum(m => m.FatsG);
+        weightLogs = await ProgressService.GetWeightHistoryAsync(14);
+        prs = await WorkoutService.GetRecentPrsAsync(4);
+        var routines = await WorkoutService.GetRoutinesAsync();
+        var split = DateTime.Today.DayOfWeek switch { DayOfWeek.Monday => "Push", DayOfWeek.Tuesday => "Pull", DayOfWeek.Wednesday => "Legs", DayOfWeek.Thursday => "Push", DayOfWeek.Friday => "Pull", DayOfWeek.Saturday => "Legs", _ => "" };
+        todaySplit = routines.FirstOrDefault(r => r.SplitDay == split);
+    }
+
+    private static double Percent(double value, double goal) => goal <= 0 ? 0 : Math.Clamp(value / goal * 100, 0, 100);
+    private string WeightPoints => string.Join(" ", weightLogs.Select((w, i) => $"{i * 360d / (weightLogs.Count - 1):0},{62 - (w.WeightKg - weightLogs.Min(x => x.WeightKg)) / Math.Max(weightLogs.Max(x => x.WeightKg) - weightLogs.Min(x => x.WeightKg), .2) * 48:0}"));
+    private string WeightArea => $"0,70 {WeightPoints} 360,70";
+    private RenderFragment MacroRow(string label, double value, double goal, string unit, string color) => @<div class="macro-row">
+        <div class="macro-label"><span>@label</span><span><strong>@value.ToString("0")</strong> / @goal@unit</span></div>
+        <div class="progress-track"><span class="@($"{color}-bar")" style="width:@Percent(value, goal)%"></span></div>
+    </div>;
+}
