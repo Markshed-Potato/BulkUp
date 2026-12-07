@@ -431,7 +431,7 @@ input::placeholder,textarea::placeholder{color:#64646d}
 .auth-form>input:focus{border-color:#a66b0a;box-shadow:0 0 0 3px #f59e0b15}
 .auth-form>input::placeholder{color:#66666d}
 .remember-row{display:flex;align-items:center;gap:8px;color:#a1a1aa;font-size:10px;margin:5px 0}
-.remember-row input{accent-color:#f59e0b}
+.remember-row input{width:14px;height:14px;min-width:14px;flex:0 0 14px;margin:0;padding:0;border:0;border-radius:3px;background:transparent;accent-color:#f59e0b}
 .auth-submit{width:100%;min-height:43px;margin-top:8px;font-size:11px}
 .auth-switch{border-top:1px solid #29292c;margin-top:22px;padding-top:18px;text-align:center;color:#96969e;font-size:10px}
 .auth-switch a{color:#fbbf24;font-weight:700;margin-left:4px}
